@@ -1,0 +1,3 @@
+# Pacote opcional: legendas por IA
+faster-whisper
+sentencepiece

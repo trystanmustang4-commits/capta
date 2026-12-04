@@ -1,0 +1,16 @@
+# ambiente e cache
+.venv/
+__pycache__/
+*.pyc
+# nunca publicar dados de uso (ficam em %APPDATA%\Capta, mas por garantia)
+settings.json
+history.json
+queue.json
+subscriptions.json
+cookies*.txt
+archive.txt
+*.log
+cache/
+tmp/
+build/
+dist/

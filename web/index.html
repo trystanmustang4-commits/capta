@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capta</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><img src="icon.svg" alt=""><span>Capta</span></div>
+    <nav>
+      <button class="nav on" data-view="download"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>Baixar</button>
+      <button class="nav" data-view="queue"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Fila <b id="qcount" class="pill" hidden>0</b></button>
+      <button class="nav" data-view="library"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Biblioteca</button>
+      <button class="nav" data-view="subs"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 7 3 7H3s3-1 3-7M10 20a2 2 0 0 0 4 0"/></svg>Inscrições</button>
+      <button class="nav" data-view="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Buscar</button>
+      <button class="nav" data-view="history"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/></svg>Histórico</button>
+      <button class="nav" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>
+    </nav>
+    <div class="side-foot">
+      <div id="speedTotal" class="speed">—</div>
+      <div class="muted small" id="engineInfo">carregando…</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- BAIXAR -->
+    <section class="view on" id="view-download">
+      <div id="healthBox" class="card warn" hidden></div>
+      <header class="hero">
+        <h1>Cole o link. O resto é com o Capta.</h1>
+        <p class="muted">YouTube, Instagram, TikTok, X, Twitch, Vimeo, SoundCloud, Facebook, Reddit e <span id="siteCount">mais de mil</span> sites. Vários links? Um por linha.</p>
+      </header>
+      <div class="urlbox">
+        <textarea id="url" rows="1" placeholder="https://…" spellcheck="false"></textarea>
+        <button class="ghost" id="pasteBtn" title="Colar da área de transferência">Colar</button>
+        <button class="primary" id="analyzeBtn">Analisar</button>
+      </div>
+      <div class="quick">
+        <button class="chip" id="quickVideo">⚡ Baixar vídeo direto</button>
+        <button class="chip" id="quickAudio">⚡ Baixar MP3 direto</button>
+        <span class="chip capopts">
+          <button class="chip-btn" id="captureBtn" title="Abre a página no navegador escolhido; você dá play e o Capta pega o vídeo">🎯 Abrir e capturar</button>
+          <select id="capBrowser" title="Navegador da captura"></select>
+          <label class="mini-ck" title="Abre em guia anônima/InPrivate: nada fica salvo depois"><input type="checkbox" id="capPrivate"> anônima</label>
+        </span>
+        <label class="chip toggle"><input type="checkbox" id="clipWatch"> Monitorar área de transferência</label>
+      </div>
+
+      <div id="captureBox" class="card capture" hidden>
+        <div class="row between"><b id="capTitle">Captura</b><button class="ghost sm" id="capClose">Fechar navegador</button></div>
+        <p class="muted small" id="capHelp"></p>
+        <div id="capList"></div>
+      </div>
+      <div id="analyzing" class="card loading" hidden><div class="spinner"></div>Analisando link…</div>
+      <div id="errorBox" class="card error" hidden></div>
+
+      <div id="preview" hidden>
+        <div class="card media">
+          <img id="pvThumb" alt="">
+          <div class="meta">
+            <div class="tag" id="pvSite"></div>
+            <h2 id="pvTitle"></h2>
+            <div class="muted" id="pvSub"></div>
+          </div>
+        </div>
+
+        <div id="plWrap" class="card" hidden>
+          <div class="row between">
+            <strong id="plCount"></strong>
+            <div class="row gap">
+              <input id="plFilter" placeholder="Filtrar itens…" class="small-input">
+              <button class="ghost sm" id="plAll">Todos</button>
+              <button class="ghost sm" id="plNone">Nenhum</button>
+            </div>
+          </div>
+          <div id="plList" class="pl-list"></div>
+          <label class="row gap check"><input type="checkbox" id="plAsOne"> Baixar como uma única tarefa (mais rápido para playlists grandes)</label>
+        </div>
+
+        <div class="card options">
+          <div class="seg" id="modeSeg">
+            <button data-mode="video" class="on">🎬 Vídeo</button>
+            <button data-mode="audio">🎵 Áudio</button>
+          </div>
+          <div class="grid" id="videoOpts">
+            <label>Qualidade<select id="oQuality"></select></label>
+            <label>Formato<select id="oContainer"><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="webm">WEBM</option></select></label>
+            <label>Codec<select id="oCodec"><option value="any">Automático</option><option value="h264">H.264 (compatível)</option><option value="vp9">VP9</option><option value="av1">AV1</option></select></label>
+            <label class="check-inline"><input type="checkbox" id="oSubs"> Legendas</label>
+            <label>🤖 Legenda IA (pt-BR)<select id="oAI"><option value="off">Desligada</option><option value="missing">Só se não tiver legenda PT</option><option value="always">Sempre gerar</option></select></label>
+          </div>
+          <div class="grid" id="audioOpts" hidden>
+            <label>Formato<select id="oAudioFmt"><option value="mp3">MP3</option><option value="m4a">M4A</option><option value="opus">OPUS</option><option value="flac">FLAC (sem perdas)</option><option value="wav">WAV</option><option value="aac">AAC</option></select></label>
+            <label>Qualidade<select id="oAudioQ"><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option><option value="best">Melhor disponível</option></select></label>
+          </div>
+          <details class="adv">
+            <summary>Cortar, agendar e mais</summary>
+            <div class="grid">
+              <label>Cortar do (mm:ss)<input id="oTrimStart" placeholder="0:00"></label>
+              <label>até (mm:ss)<input id="oTrimEnd" placeholder="fim"></label>
+              <label>Agendar início<input type="datetime-local" id="oSchedule"></label>
+              <label>Pasta<div class="row"><input id="oDir" readonly><button class="ghost sm" id="oDirBtn">…</button></div></label>
+            </div>
+            <div class="row wrap gap">
+              <label class="check"><input type="checkbox" id="oSponsor"> Remover patrocínios (SponsorBlock)</label>
+              <label class="check"><input type="checkbox" id="oThumb"> Capa embutida</label>
+              <label class="check"><input type="checkbox" id="oMeta"> Metadados</label>
+              <label class="check"><input type="checkbox" id="oLive"> Live desde o início</label>
+            </div>
+          </details>
+          <div class="row end gap">
+            <button class="ghost" id="addPaused">Adicionar pausado</button>
+            <button class="primary big" id="downloadBtn">Baixar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FILA -->
+    <section class="view" id="view-queue">
+      <header class="row between">
+        <h1>Fila de downloads</h1>
+        <div class="row gap">
+          <button class="ghost sm" data-bulk="resume_all">Retomar tudo</button>
+          <button class="ghost sm" data-bulk="pause_all">Pausar tudo</button>
+          <button class="ghost sm" data-bulk="clear_done">Limpar concluídos</button>
+        </div>
+      </header>
+      <div id="jobs" class="jobs"></div>
+      <div id="jobsEmpty" class="empty">Nada na fila. Cole um link na aba <b>Baixar</b>.</div>
+    </section>
+
+    <!-- BIBLIOTECA -->
+    <section class="view wide" id="view-library">
+      <header class="row between wrap gap">
+        <h1>Biblioteca <span class="muted small" id="libCount"></span></h1>
+        <div class="row gap wrap">
+          <input id="libFilter" placeholder="Buscar na biblioteca…" class="small-input">
+          <label class="chip toggle" title="Procura a frase dentro das legendas dos vídeos"><input type="checkbox" id="libSpoken"> Nas falas</label>
+          <div class="seg sm" id="libKind"><button data-k="all" class="on">Tudo</button><button data-k="video">Vídeos</button><button data-k="audio">Áudios</button></div>
+          <select id="libSort" class="small-input"><option value="new">Mais recentes</option><option value="old">Mais antigos</option><option value="name">Nome</option><option value="size">Tamanho</option><option value="dur">Duração</option></select>
+          <button class="ghost sm" id="libRefresh" title="Recarregar">↻</button>
+        </div>
+      </header>
+      <div id="libGrid" class="lib-grid"></div>
+      <div id="libHits" class="hits" hidden></div>
+      <div id="libEmpty" class="empty" hidden>Nada aqui ainda. O que você baixar aparece nesta tela.</div>
+    </section>
+
+    <!-- INSCRIÇÕES -->
+    <section class="view" id="view-subs">
+      <header class="row between wrap gap">
+        <div><h1>Inscrições</h1><p class="muted" style="margin:0">Canais e playlists que o Capta confere sozinho, baixando cada vídeo novo.</p></div>
+        <button class="ghost sm" id="subCheckAll">Verificar tudo agora</button>
+      </header>
+      <div class="card" style="margin-top:16px">
+        <div class="urlbox" style="margin-bottom:12px">
+          <input id="subUrl" placeholder="Link do canal ou da playlist (ex.: https://www.youtube.com/@canal)">
+          <button class="primary" id="subAdd">Inscrever</button>
+        </div>
+        <div class="grid">
+          <label>Baixar como<select id="subMode"><option value="video">🎬 Vídeo</option><option value="audio">🎵 Áudio</option></select></label>
+          <label>Qualidade<select id="subQ"><option value="best">Melhor</option><option>2160</option><option>1440</option><option selected>1080</option><option>720</option><option>480</option></select></label>
+          <label>Formato de áudio<select id="subAF"><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option></select></label>
+          <label>🤖 Legenda IA<select id="subAI"><option value="off">Desligada</option><option value="missing">Se não tiver PT</option><option value="always">Sempre</option></select></label>
+          <label>Verificar a cada<select id="subInt"><option value="15">15 min</option><option value="30">30 min</option><option value="60" selected>1 hora</option><option value="180">3 horas</option><option value="720">12 horas</option><option value="1440">1 dia</option></select></label>
+          <label>Baixar agora os últimos<select id="subBack"><option value="0" selected>Nenhum (só novos)</option><option>1</option><option>3</option><option>5</option><option>10</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="subFolder" checked> Salvar numa subpasta com o nome do canal</label>
+      </div>
+      <div id="subList" class="jobs"></div>
+      <div id="subEmpty" class="empty">Nenhuma inscrição ainda.</div>
+    </section>
+
+    <!-- BUSCAR -->
+    <section class="view" id="view-search">
+      <header><h1>Buscar</h1></header>
+      <div class="urlbox">
+        <select id="sSite" class="site-sel"><option value="yt">YouTube</option><option value="sc">SoundCloud</option></select>
+        <input id="sQuery" placeholder="Nome da música, vídeo, canal…">
+        <button class="primary" id="sBtn">Buscar</button>
+      </div>
+      <div id="sResults" class="results"></div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section class="view" id="view-history">
+      <header class="row between">
+        <h1>Histórico</h1>
+        <div class="row gap">
+          <input id="hFilter" placeholder="Filtrar…" class="small-input">
+          <button class="ghost sm" id="hClear">Limpar</button>
+        </div>
+      </header>
+      <div id="history" class="jobs"></div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section class="view" id="view-settings">
+      <header><h1>Ajustes</h1></header>
+      <div class="card settings">
+        <h3>Arquivos</h3>
+        <label>Pasta padrão<div class="row"><input id="sOutDir" data-k="output_dir"><button class="ghost sm" id="sOutDirBtn">Escolher</button><button class="ghost sm" id="sOpenDir">Abrir</button></div></label>
+        <label>Pastas extras da biblioteca<input data-k="library_dirs" placeholder="D:\Vídeos;E:\Músicas"><small class="muted">Separe por ponto e vírgula. A pasta padrão já entra na biblioteca.</small></label>
+        <label>Modelo do nome<input data-k="filename_template"><small class="muted">Ex.: <code>%(uploader)s - %(title)s.%(ext)s</code></small></label>
+        <label class="check"><input type="checkbox" data-k="playlist_subfolder"> Playlists em subpasta numerada</label>
+        <label class="check"><input type="checkbox" data-k="restrict_filenames"> Nomes só com ASCII (sem acentos)</label>
+        <label class="check"><input type="checkbox" data-k="download_archive"> Pular vídeos já baixados (arquivo de registro)</label>
+        <label class="check"><input type="checkbox" data-k="write_thumbnail_file"> Salvar a capa como arquivo separado</label>
+
+        <h3>Desempenho</h3>
+        <div class="grid">
+          <label>Downloads simultâneos<input type="number" min="1" max="16" data-k="max_concurrent"></label>
+          <label>Fragmentos paralelos<input type="number" min="1" max="32" data-k="concurrent_fragments"></label>
+          <label>Limite de velocidade<input data-k="rate_limit" placeholder="ex.: 5M (vazio = sem limite)"></label>
+          <label>Tentativas<input type="number" min="1" max="100" data-k="retries"></label>
+        </div>
+
+        <h3>Padrões</h3>
+        <div class="grid">
+          <label>Modo<select data-k="mode"><option value="video">Vídeo</option><option value="audio">Áudio</option></select></label>
+          <label>Qualidade de vídeo<select data-k="video_quality"><option value="best">Melhor</option><option>2160</option><option>1440</option><option>1080</option><option>720</option><option>480</option><option>360</option></select></label>
+          <label>Formato de áudio<select data-k="audio_format"><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option><option>wav</option><option>aac</option></select></label>
+          <label>Bitrate de áudio<select data-k="audio_quality"><option>320</option><option>256</option><option>192</option><option>128</option><option value="best">Melhor</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-k="embed_thumbnail"> Embutir capa</label>
+        <label class="check"><input type="checkbox" data-k="embed_metadata"> Embutir metadados (título, artista, data)</label>
+        <label class="check"><input type="checkbox" data-k="embed_chapters"> Embutir capítulos</label>
+        <label class="check"><input type="checkbox" data-k="auto_start"> Começar downloads automaticamente</label>
+        <label class="check"><input type="checkbox" data-k="notify"> Notificar ao terminar</label>
+
+        <h3>Janela e bandeja</h3>
+        <label class="check"><input type="checkbox" data-k="close_to_tray"> Ao fechar a janela, continuar na bandeja (perto do relógio)</label>
+        <label class="check"><input type="checkbox" data-k="start_with_windows"> Iniciar com o Windows (minimizado na bandeja)</label>
+        <small class="muted">Com a bandeja desligada, o Capta fecha sozinho quando a janela fecha e nada está baixando.</small>
+
+        <h3>Dependências</h3>
+        <div id="healthList" class="health"></div>
+
+        <h3>Legendas</h3>
+        <label class="check"><input type="checkbox" data-k="subtitles"> Baixar legendas</label>
+        <label>Idiomas<input data-k="subtitle_langs" placeholder="pt.*,en.*"></label>
+        <label class="check"><input type="checkbox" data-k="auto_subtitles"> Incluir legendas automáticas</label>
+        <label class="check"><input type="checkbox" data-k="embed_subtitles"> Embutir no vídeo</label>
+
+        <h3>🤖 Legendas por IA (pt-BR)</h3>
+        <p class="muted small">Transcreve o áudio no seu PC com Whisper. Se a fala não for em português, ele traduz para pt-BR. Na primeira vez o modelo é baixado.</p>
+        <div class="grid">
+          <label>Quando gerar<select data-k="ai_subtitles"><option value="off">Desligado</option><option value="missing">Só se o vídeo não tiver legenda PT</option><option value="always">Sempre</option></select></label>
+          <label>Modelo<select data-k="ai_model">
+            <option value="base">base: rápido, ~150 MB</option>
+            <option value="small">small: rápido, erra mais fora do inglês</option>
+            <option value="medium">medium: preciso, ~1,5 GB (recomendado)</option>
+            <option value="large-v3-turbo">large-v3-turbo: muito preciso, ~1,6 GB</option>
+            <option value="large-v3">large-v3: máximo, ~3 GB, bem lento</option>
+          </select></label>
+          <label>Tradução<select data-k="ai_translator"><option value="google">Google: online, pt-BR nativo (melhor)</option><option value="offline">Offline: 100% local, ajustado para pt-BR</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-k="ai_embed"> Embutir a legenda no vídeo</label>
+        <label class="check"><input type="checkbox" data-k="ai_keep_srt"> Manter também o arquivo .pt-BR.srt</label>
+
+        <h3>SponsorBlock</h3>
+        <label class="check"><input type="checkbox" data-k="sponsorblock_remove"> Remover segmentos automaticamente</label>
+        <label>Categorias<input data-k="sponsorblock_categories" placeholder="sponsor,selfpromo,interaction,intro,outro"></label>
+
+        <h3>Contas (X/Twitter, Instagram, conteúdo privado, com restrição de idade ou de membros)</h3>
+        <p class="muted small">Entre nos sites pelo navegador do Capta, uma janela separada com perfil próprio. Depois de fechar a janela, o Capta salva a sessão e usa nos downloads. Funciona mesmo quando o Chrome e o Edge bloqueiam a leitura de cookies.</p>
+        <div class="row gap wrap" style="margin-bottom:8px">
+          <button class="primary sm" data-login="https://x.com/login">Entrar no X/Twitter</button>
+          <button class="ghost sm" data-login="https://www.instagram.com/accounts/login/">Instagram</button>
+          <button class="ghost sm" id="brOther">Outro site…</button>
+          <span class="row gap"><select id="brFrom" class="small-input"><option value="operagx">Opera GX</option><option value="opera">Opera</option><option value="chrome">Chrome</option><option value="edge">Edge</option><option value="brave">Brave</option><option value="firefox">Firefox</option><option value="vivaldi">Vivaldi</option></select>
+          <button class="ghost sm" id="brImport" title="Copia o login que você já tem nesse navegador (feche-o antes)">Importar login</button></span>
+          <button class="ghost sm" id="brExport" title="Relê o login do navegador do Capta">Atualizar sessões</button>
+          <button class="ghost sm" id="brClear">Sair de todas</button>
+        </div>
+        <div class="muted small" id="brStatus" style="margin-bottom:10px"></div>
+        <label class="check"><input type="checkbox" data-k="use_capta_login"> Usar os logins do navegador do Capta</label>
+        <label class="check"><input type="checkbox" data-k="sniff_fallback"> Site não reconhecido: capturar o vídeo direto da página</label>
+
+        <h3>Cookies de outro navegador (alternativa)</h3>
+        <label>Cookies do navegador<select data-k="cookies_browser"><option value="">Nenhum</option><option>chrome</option><option>edge</option><option>firefox</option><option>brave</option><option>opera</option><option value="operagx">Opera GX</option><option>vivaldi</option></select><small class="muted">Usa a sessão que você já tem logada. Feche o Chrome/Edge se der erro de cookie bloqueado.</small></label>
+        <label>Ou arquivo cookies.txt<div class="row"><input data-k="cookies_file"><button class="ghost sm" id="sCookieBtn">…</button></div></label>
+        <label>Proxy<input data-k="proxy" placeholder="http://usuario:senha@host:porta ou socks5://…"></label>
+
+        <h3>Atualizações do Capta</h3>
+        <label class="check"><input type="checkbox" data-k="check_updates"> Procurar nova versão ao abrir</label>
+        <div class="row gap wrap">
+          <button class="ghost" id="appUpdBtn">Procurar agora</button>
+          <span class="muted small" id="appUpdMsg"></span>
+        </div>
+
+        <h3>Sobre</h3>
+        <p class="muted small" id="aboutText">Capta é software livre (licença MIT), sem relação com nenhum site ou serviço de vídeo. Você é responsável pelo que baixa e por respeitar direitos autorais e os termos de cada site.</p>
+
+        <h3>Avançado</h3>
+        <label>Argumentos extras do yt-dlp<input data-k="extra_args" placeholder="--no-mtime"></label>
+        <div class="row gap wrap">
+          <button class="ghost" id="updateBtn">Atualizar motor (yt-dlp)</button>
+          <span class="muted small" id="updateMsg"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="modal" class="modal" hidden><div class="modal-box"><h2 id="modalTitle"></h2><div id="modalBody" class="modal-body"></div><div id="modalBtns" class="row gap wrap modal-btns"></div></div></div>
+<div id="player" class="player" hidden>
+  <div class="pl-top">
+    <button class="icon" id="pBack" title="Fechar (Esc)"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="pl-title"><strong id="pTitle"></strong><span class="muted small" id="pMeta"></span></div>
+    <button class="ghost sm" id="pExternal">Abrir no player do sistema</button>
+    <button class="ghost sm" id="pFolder">Pasta</button>
+  </div>
+  <div class="pl-stage" id="pStage">
+    <video id="pVideo" autoplay playsinline></video>
+    <img id="pCover" alt="" hidden>
+    <div id="pBig" class="pl-big" hidden><svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg></div>
+    <div id="pFlash" class="pl-flash"></div>
+    <div id="pSpin" class="pl-spin" hidden></div>
+    <div id="pError" class="pl-error" hidden>Este formato não toca dentro do app.<br><button class="primary" id="pErrExt">Abrir no player do sistema</button></div>
+  </div>
+  <div class="pl-ctrl" id="pCtrl">
+    <div class="pl-seek" id="pSeek">
+      <div class="pl-buf" id="pBuf"></div><div class="pl-played" id="pPlayed"></div><div class="pl-knob" id="pKnob"></div>
+      <div class="pl-tip" id="pTip"><div class="pl-thumb" id="pThumb" hidden></div><span id="pTipT">0:00</span></div>
+    </div>
+    <div class="pl-row">
+      <button class="pb" id="pPrev" title="Anterior (P)"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+      <button class="pb" id="pRew" title="Voltar 10 s (←)"><svg viewBox="0 0 24 24"><path d="M11 6 5 12l6 6M19 6l-6 6 6 6"/></svg><small>10</small></button>
+      <button class="pb big" id="pPlay" title="Reproduzir/pausar (Espaço)"><svg viewBox="0 0 24 24" id="pPlayIco"><path d="m8 5 11 7-11 7z"/></svg></button>
+      <button class="pb" id="pFwd" title="Avançar 10 s (→)"><small>10</small><svg viewBox="0 0 24 24"><path d="m13 6 6 6-6 6M5 6l6 6-6 6"/></svg></button>
+      <button class="pb" id="pNext" title="Próximo (N)"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+      <div class="pl-vol">
+        <button class="pb" id="pMute" title="Mudo (M)"><svg viewBox="0 0 24 24" id="pVolIco"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+        <input type="range" id="pVol" min="0" max="1" step="0.02" value="1">
+      </div>
+      <span class="pl-time" id="pTime">0:00 / 0:00</span>
+      <span class="grow"></span>
+      <select id="pSubs" class="pl-sel" title="Legenda (C)"></select>
+      <select id="pSpeed" class="pl-sel" title="Velocidade"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="1.75">1,75×</option><option value="2">2×</option></select>
+      <button class="pb" id="pPip" title="Miniplayer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor"/></svg></button>
+      <button class="pb" id="pFull" title="Tela cheia (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+  </div>
+</div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+<script src="library.js"></script>
+<script src="subs.js"></script>
+</body>
+</html>
