@@ -40,7 +40,7 @@ class DownloadService : Service() {
     }
 
     private suspend fun loop() {
-        while (!Engine.ready.value) {
+        while (!Engine.ready.value || Engine.updating.value) {
             if (Engine.error.value != null) break
             kotlinx.coroutines.delay(300)
         }
@@ -61,9 +61,11 @@ class DownloadService : Service() {
             } catch (e: Throwable) {
                 val canceled = Jobs.get(job.id)?.status == "canceled"
                 if (!canceled) {
-                    val msg = (e.message ?: e.toString()).lines().lastOrNull { it.contains("ERROR") } ?: e.message ?: e.toString()
+                    val full = e.message ?: e.toString()
+                    val msg = full.lines().lastOrNull { it.contains("ERROR") } ?: full.lines().lastOrNull { it.isNotBlank() } ?: full
                     Jobs.update(job.id, persist = true) {
-                        it.copy(status = "error", stage = "Falhou", error = msg.replace("ERROR: ", "").take(500))
+                        it.copy(status = "error", stage = "Falhou", error = msg.replace("ERROR: ", "").take(500),
+                            detail = full.takeLast(6000))
                     }
                 }
             }
@@ -117,9 +119,10 @@ class DownloadService : Service() {
             ContextCompat.startForegroundService(ctx, Intent(ctx, DownloadService::class.java))
         }
 
-        fun cancel(id: String) {
+        fun cancel(ctx: Context, id: String) {
             Jobs.update(id, persist = true) { it.copy(status = "canceled", stage = "Cancelado") }
             YoutubeDL.getInstance().destroyProcessById(id)
+            Ytdl.workDir(ctx, id).deleteRecursively()
         }
     }
 }

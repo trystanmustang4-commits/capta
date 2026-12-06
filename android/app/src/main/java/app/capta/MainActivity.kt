@@ -73,6 +73,9 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
         if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
         if (Build.VERSION.SDK_INT < 29) askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        // downloads que ficaram pela metade (app fechado, celular desligado) continuam sozinhos
+        if (Jobs.hasPending()) DownloadService.start(this)
+        getSystemService(android.app.NotificationManager::class.java).cancel(BootReceiver.NOTIF_ID)
         setContent { MaterialTheme(colorScheme = CaptaColors) { App(shared) } }
     }
 
@@ -147,6 +150,7 @@ private fun DownloadScreen(sharedUrl: String?, onShared: () -> Unit, onQueued: (
     var mode by rememberSaveable { mutableStateOf("video") }
     val ready by Engine.ready.collectAsStateWithLifecycle()
     val engineErr by Engine.error.collectAsStateWithLifecycle()
+    val engineUpd by Engine.updating.collectAsStateWithLifecycle()
     val vq by Prefs.videoQuality.collectAsStateWithLifecycle()
     val ak by Prefs.audioKbps.collectAsStateWithLifecycle()
 
@@ -155,7 +159,7 @@ private fun DownloadScreen(sharedUrl: String?, onShared: () -> Unit, onQueued: (
         loading = true; err = null; info = null
         scope.launch {
             try {
-                while (!Engine.ready.value) { if (Engine.error.value != null) error(Engine.error.value!!); kotlinx.coroutines.delay(200) }
+                while (!Engine.ready.value || Engine.updating.value) { if (Engine.error.value != null) error(Engine.error.value!!); kotlinx.coroutines.delay(200) }
                 info = Ytdl.info(ctx, u)
             } catch (e: Throwable) {
                 err = (e.message ?: e.toString()).lines().lastOrNull { it.contains("ERROR") }?.replace("ERROR: ", "") ?: e.message
@@ -178,6 +182,10 @@ private fun DownloadScreen(sharedUrl: String?, onShared: () -> Unit, onQueued: (
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        if (ready && engineUpd) {
+            Text("Atualizando o motor de downloads (yt-dlp)…", color = Muted, style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        }
         if (!ready) {
             Text(
                 engineErr?.let { "Falha ao preparar o motor: $it" } ?: "Preparando o motor de downloads (só demora na 1ª vez)…",
@@ -294,8 +302,12 @@ private fun JobsScreen() {
 
 @Composable
 private fun JobRow(j: Job, ctx: android.content.Context) {
+    var showErr by remember { mutableStateOf(false) }
+    if (showErr) ErrorDialog(j) { showErr = false }
     Card(colors = CardDefaults.cardColors(containerColor = CardC),
-        modifier = Modifier.fillMaxWidth().clickable(enabled = j.status == "done") { openFile(ctx, j) }) {
+        modifier = Modifier.fillMaxWidth().clickable(enabled = j.status == "done" || j.status == "error") {
+            if (j.status == "done") openFile(ctx, j) else showErr = true
+        }) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 96.dp, height = 54.dp).clip(RoundedCornerShape(8.dp)).background(Panel),
                 contentAlignment = Alignment.Center) {
@@ -310,7 +322,7 @@ private fun JobRow(j: Job, ctx: android.content.Context) {
                     "queued" -> "Na fila"
                     "done" -> "Concluído · ${if (j.mode == "audio") "MP3" else "Vídeo"} · toque para abrir"
                     "canceled" -> "Cancelado"
-                    else -> "Erro: ${j.error ?: ""}"
+                    else -> "Erro: ${j.error ?: ""} · toque para detalhes"
                 }
                 Text(label, color = if (j.status == "error") Accent2 else Muted,
                     style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -318,7 +330,7 @@ private fun JobRow(j: Job, ctx: android.content.Context) {
                     progress = { j.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
             when (j.status) {
-                "running", "queued" -> IconButton({ DownloadService.cancel(j.id) }) { Icon(Icons.Filled.Close, "Cancelar") }
+                "running", "queued" -> IconButton({ DownloadService.cancel(ctx, j.id) }) { Icon(Icons.Filled.Close, "Cancelar") }
                 "error", "canceled" -> IconButton({
                     Jobs.update(j.id, persist = true) { it.copy(status = "queued", error = null, progress = 0f, stage = "Na fila") }
                     DownloadService.start(ctx)
@@ -327,6 +339,31 @@ private fun JobRow(j: Job, ctx: android.content.Context) {
             }
         }
     }
+}
+
+@Composable
+private fun ErrorDialog(j: Job, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val ver by Engine.version.collectAsStateWithLifecycle()
+    val report = buildString {
+        appendLine("Capta ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.SUPPORTED_ABIS.firstOrNull()} · yt-dlp $ver")
+        appendLine("Link: ${j.url}")
+        appendLine("Erro: ${j.error ?: ""}")
+        j.detail?.let { appendLine(); append(it) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Detalhes do erro") },
+        text = { Text(report, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            Button({
+                ctx.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Erro do Capta", report))
+                Toast.makeText(ctx, "Copiado", Toast.LENGTH_SHORT).show()
+            }) { Text("Copiar") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Fechar") } },
+    )
 }
 
 private fun openFile(ctx: android.content.Context, j: Job) {

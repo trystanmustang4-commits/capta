@@ -72,6 +72,7 @@ DEFAULT_SETTINGS = {
     "check_updates": True,       # procurar nova versão do Capta ao abrir
     "skip_version": "",          # versão que o usuário pediu para pular
     "terms_accepted": False,     # aceitou o aviso de uso responsável
+    "resume_on_start": True,     # retomar downloads após fechar o app ou desligar o PC
 }
 
 _lock = threading.RLock()
@@ -459,6 +460,7 @@ class Manager:
         self.order: list[str] = []
         self.listeners: list = []
         self.history: list[dict] = _load_json(HISTORY_FILE, [])
+        self.closing_ids: set[str] = set()   # em andamento quando o app foi fechado: voltam sozinhos
         self._wake = threading.Event()
         threading.Thread(target=self._scheduler, daemon=True).start()
         self._restore_queue()
@@ -490,17 +492,33 @@ class Manager:
     def _persist_queue(self):
         with _lock:
             pending = [
-                {"url": j.url, "opts": j.opts, "title": j.title, "thumbnail": j.thumbnail}
+                {"url": j.url, "opts": j.opts, "title": j.title, "thumbnail": j.thumbnail,
+                 "paused": j.status == "paused" and j.id not in self.closing_ids}
                 for j in (self.jobs[i] for i in self.order)
                 if j.status in ("queued", "scheduled", "paused", "running") and j.kind != "ai"
             ]
         _save_json(QUEUE_FILE, pending)
+        _resume_after_reboot(any(not p["paused"] for p in pending))
 
     def _restore_queue(self):
+        """Volta a fila que ficou para trás (app fechado, PC desligado). O yt-dlp continua os
+        arquivos .part de onde pararam. Só fica pausado o que o usuário tinha pausado."""
+        resume = load_settings().get("resume_on_start", True)
         for p in _load_json(QUEUE_FILE, []):
-            j = self.add(p["url"], p["opts"], p.get("title", ""), p.get("thumbnail", ""),
-                         p["opts"].get("_is_playlist", False), notify=False)
-            j.status = "paused"
+            job = Job(p["url"], p["opts"], p.get("title", ""), p.get("thumbnail", ""),
+                      p["opts"].get("_is_playlist", False))
+            if p.get("paused") or not resume:
+                job.status = "paused"
+            elif job.start_at and job.start_at > time.time():
+                job.status = "scheduled"
+            else:
+                job.stage = "Retomando…"
+            with _lock:
+                self.jobs[job.id] = job
+                self.order.append(job.id)
+        if self.order:
+            self._persist_queue()
+            self._wake.set()
 
     # ---- API
     def add(self, url, opts, title="", thumbnail="", is_playlist=False, notify=True) -> Job:
@@ -681,6 +699,13 @@ class Manager:
         if job.status in ("paused", "canceled"):
             self._push(job)
             return
+        if code != 0 and _windows_closing(code):
+            # o Windows está desligando e encerrou o yt-dlp: não é erro, continua no próximo início
+            job.status, job.stage = "queued", "Retomando…"
+            self._push(job)
+            time.sleep(20)          # não recomeça enquanto o PC desliga
+            self._wake.set()
+            return
         ok = code == 0 or (job.files and not errors)
         ai_mode = job.opts.get("ai_subtitles", "off")
         if ok and ai_mode != "off" and job.opts.get("mode") != "audio":
@@ -832,6 +857,40 @@ class Manager:
 
     def running_count(self) -> int:
         return sum(1 for j in self.jobs.values() if j.status == "running")
+
+
+def _windows_closing(code: int) -> bool:
+    if os.name != "nt":
+        return False
+    import ctypes
+    SM_SHUTTINGDOWN = 0x2000
+    return bool(ctypes.windll.user32.GetSystemMetrics(SM_SHUTTINGDOWN)) or code in (0xC000013A, 0x40010004)
+
+
+_RUNONCE_STATE: bool | None = None
+
+
+def _resume_after_reboot(pending: bool) -> None:
+    """Com downloads pendentes, agenda o Capta para abrir (só na bandeja) no próximo login do
+    Windows, uma única vez (chave RunOnce). Sem pendências, remove o agendamento."""
+    global _RUNONCE_STATE
+    if os.name != "nt" or pending == _RUNONCE_STATE:
+        return
+    _RUNONCE_STATE = pending
+    try:
+        import winreg
+        key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\RunOnce")
+        with key:
+            if pending and load_settings().get("resume_on_start", True):
+                vbs = APP_DIR / "Capta.vbs"
+                winreg.SetValueEx(key, "CaptaRetomar", 0, winreg.REG_SZ, f'wscript.exe "{vbs}" --tray')
+            else:
+                try:
+                    winreg.DeleteValue(key, "CaptaRetomar")
+                except FileNotFoundError:
+                    pass
+    except OSError:
+        pass
 
 
 def update_ytdlp() -> str:

@@ -30,6 +30,7 @@ data class Job(
     val progress: Float = 0f,
     val stage: String = "Na fila",
     val error: String? = null,
+    val detail: String? = null,     // saída completa do yt-dlp quando dá erro (para copiar)
     val fileUri: String? = null,
     val fileName: String? = null,
     val mime: String? = null,
@@ -37,7 +38,7 @@ data class Job(
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("url", url); put("title", title); put("thumb", thumb); put("mode", mode)
-        put("quality", quality); put("status", status); put("error", error); put("fileUri", fileUri)
+        put("quality", quality); put("status", status); put("error", error); put("detail", detail); put("fileUri", fileUri)
         put("fileName", fileName); put("mime", mime); put("createdAt", createdAt)
     }
 
@@ -48,10 +49,11 @@ data class Job(
                 id = o.getString("id"), url = o.getString("url"), title = o.optString("title"),
                 thumb = o.optString("thumb").ifEmpty { null }.takeIf { it != "null" },
                 mode = o.optString("mode", "video"), quality = o.optString("quality", "best"),
-                // download interrompido (app fechado) volta como erro para "tentar de novo"
-                status = if (st == "running" || st == "queued") "error" else st,
-                stage = if (st == "done") "Concluído" else "",
-                error = if (st == "running" || st == "queued") "Interrompido" else o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+                // app fechado ou celular desligado no meio: volta para a fila e continua do .part
+                status = if (st == "running") "queued" else st,
+                stage = when (st) { "done" -> "Concluído"; "running" -> "Retomando…"; "queued" -> "Na fila"; else -> "" },
+                error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+                detail = o.optString("detail").takeIf { it.isNotEmpty() && it != "null" },
                 fileUri = o.optString("fileUri").takeIf { it.isNotEmpty() && it != "null" },
                 fileName = o.optString("fileName").takeIf { it.isNotEmpty() && it != "null" },
                 mime = o.optString("mime").takeIf { it.isNotEmpty() && it != "null" },
@@ -89,6 +91,7 @@ object Jobs {
     }
 
     fun remove(id: String) { list.value = list.value.filterNot { it.id == id }; save() }
+    fun hasPending() = list.value.any { it.status == "queued" || it.status == "running" }
     fun clearFinished() { list.value = list.value.filter { it.status == "queued" || it.status == "running" }; save() }
     fun get(id: String) = list.value.firstOrNull { it.id == id }
     fun nextQueued() = list.value.lastOrNull { it.status == "queued" }   // a mais antiga primeiro
@@ -143,15 +146,20 @@ object Ytdl {
 
     /** Baixa para a pasta de trabalho e depois copia para Download/Capta. */
     fun download(ctx: Context, job: Job, onProgress: (Float, String) -> Unit): Job {
-        val work = File(ctx.cacheDir, "work/${job.id}").apply { deleteRecursively(); mkdirs() }
+        // pasta fixa por download: se o app/celular desligar, o yt-dlp continua o .part daqui
+        val work = workDir(ctx, job.id).apply { mkdirs() }
         val req = baseRequest(ctx, job.url).apply {
             addOption("--no-playlist")
             addOption("--newline")
+            addOption("--continue")
             addOption("--no-mtime")
             addOption("--windows-filenames")
             addOption("--embed-metadata")
             addOption("-o", File(work, "%(title).150B [%(id)s].%(ext)s").absolutePath)
             addOption("--print", "after_move:filepath")
+            // --print liga o modo silencioso; sem isto a tela fica parada em 0%
+            addOption("--no-quiet")
+            addOption("--progress")
             if (job.mode == "audio") {
                 addOption("-f", "ba/b")
                 addOption("-x")
@@ -184,6 +192,8 @@ object Ytdl {
         return job.copy(status = "done", progress = 1f, stage = "Concluído", fileUri = uri.toString(),
             fileName = src.name, mime = mime)
     }
+
+    fun workDir(ctx: Context, id: String) = File(ctx.filesDir, "work/$id")
 
     /** Copia para a pasta pública Download/Capta e devolve a Uri para abrir. */
     private fun publish(ctx: Context, src: File): Pair<Uri, String> {

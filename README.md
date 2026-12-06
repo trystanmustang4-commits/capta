@@ -32,7 +32,7 @@ Baixe a versão mais nova na página **Releases** deste repositório.
 
 Rode `instalar.bat`. Ele cria o `.venv`, instala as dependências e o `ffmpeg` (pelo winget) e cria um atalho. Depois abra pelo `Capta.vbs`.
 
-O app fecha sozinho cerca de 45 segundos depois que a janela é fechada, mas só se nenhum download estiver rodando. A fila não terminada é salva e volta pausada na próxima vez que o app abrir.
+O app fecha sozinho cerca de 45 segundos depois que a janela é fechada, mas só se nenhum download estiver rodando. Downloads não terminados continuam de onde pararam quando o app abre de novo. Se o PC desligar no meio, o Capta abre na bandeja no próximo login para continuar. Dá para desligar isso em Ajustes.
 ## Funções
 
 **Baixar**

@@ -446,10 +446,11 @@ HTTPD: ThreadingHTTPServer | None = None
 
 def _shutdown():
     time.sleep(0.3)
-    for jid in list(MANAGER.jobs):
-        j = MANAGER.jobs[jid]
-        if j.status == "running":
-            MANAGER.action(jid, "pause")
+    running = [jid for jid, j in MANAGER.jobs.items() if j.status == "running"]
+    MANAGER.closing_ids = set(running)        # fechar o app não é "pausar": volta sozinho ao abrir
+    for jid in running:
+        MANAGER.action(jid, "pause")          # encerra o yt-dlp; o .part fica no disco
+    MANAGER._persist_queue()
     os._exit(0)
 
 
